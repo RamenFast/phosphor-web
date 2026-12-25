@@ -198,7 +198,7 @@ const Can = (() => {
   const ua = navigator.userAgent, phone = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
   const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands.some(b => /Chromium/.test(b.brand))) || /Chrome\//.test(ua);
   const media = navigator.mediaDevices, system = /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : /CrOS/.test(ua) ? 'chromeos' : 'linux';
-  return { phone, system, tab: !phone && chromium && !!(media && media.getDisplayMedia), mic: !!(media && media.getUserMedia), couldTab: !phone && !chromium };
+  return { phone, system, tab: !phone && chromium && !!(media && media.getDisplayMedia), mic: !!(media && media.getUserMedia), couldTab: !phone && !chromium, address: window.isSecureContext && /^https?:$/.test(location.protocol) };
 })();
 
 const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };

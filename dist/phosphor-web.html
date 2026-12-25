@@ -129,7 +129,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: var
   <div id="views" role="group" aria-label="View">
     <button data-view="45" aria-pressed="true" title="What both ears share stands up, what differs goes sideways">45°</button>
     <button data-view="xy" aria-pressed="false" title="Left ear goes sideways, right ear goes up">XY</button>
-    <button data-view="3d" aria-pressed="false" title="The sound against its own echo, in space. Drag to turn it">3D</button>
+    <button data-view="3d" aria-pressed="false" title="The last moment of sound, stretched out into time. Drag to turn it">3D</button>
   </div>
   <button class="icon" id="open-look" aria-label="Colour, size and glow" aria-expanded="false"><i id="dye"></i></button>
   <button class="icon" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zM14 3h7v7h-2V5h-5zM3 14h2v5h5v2H3zM19 14h2v7h-7v-2h5z"/></svg></button>
@@ -151,7 +151,7 @@ const BIRD = '0.53658027 AAAAAAAArmkAAEMbAAD0GgAAqvgAAB7xAABhAgAAZvwAAG8FAADB/gA
 // The beam: Phosphor's own light, drawn by a browser.
 // Ported from Phosphor 4.13.1 (github.com/RamenFast/phosphor):
 //   crates/phosphor-render-gpu/src/shaders.wgsl   decay, deposit, composite
-//   crates/phosphor-dsp/src/modes/{xy,takens}.rs  sound -> line
+//   crates/phosphor-dsp/src/modes/{xy,helix}.rs   sound -> line
 //   crates/phosphor-dsp/src/{oversample,camera}.rs
 //   docs/dev/DECAY-DT-SPEC.md                     the same trail at any refresh rate
 
@@ -159,6 +159,7 @@ const REF_DT = 1 / 60;        // one step of the light's fading
 const FLASH_KEEP = 0.5;       // the quick white flash
 const FLOOR = 0.0004;         // so a faint trail truly reaches black
 const AGE_KEEP = 0.82;        // the oldest sound in a frame lands a little dimmer (the desktop's own constant)
+const HELIX_SECONDS = 8192 / 48000;   // how much of the past the coil holds (the desktop's own reach at 48 kHz)
 const REF_SIDE = 1080;        // brightness is tuned on a picture this tall
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -375,7 +376,7 @@ function fft(re, im, back) {
 class Tracer {
   constructor() {
     this.view = '45'; this.gain = 1.5; this.energy = 12;
-    this.yaw = 0.55; this.pitch = 0.35; this.dolly = 3;
+    this.yaw = 0.55; this.pitch = 0.35; this.dolly = 3; this.lean = 1; this.coil = 16384;
     this.line = new Float32Array(5 * 8192); this.count = 0;
     this.inL = new Float32Array(8192); this.inR = new Float32Array(8192);
     this.outL = new Float32Array(16384); this.outR = new Float32Array(16384);
@@ -418,7 +419,7 @@ class Tracer {
     if (b - a > most) { a = b - most; this.last = null; }
     if (b <= a) return;
     const side = Math.min(width, height), keep = Math.pow(AGE_KEEP, dt / REF_DT);
-    if (this.view === '3d') this.knot(source, a, b, dt, keep, side, cx, cy);
+    if (this.view === '3d') this.helix(source, b, dt, side, cx, cy, source.mono);
     else this.flat(source, a, b, keep, side, cx, cy, this.view === '45');
   }
 
@@ -441,35 +442,29 @@ class Tracer {
     this.last = [px, py];
   }
 
-  // the sound against its own echo, a quarter of a wave apart: one signal opens into a shape in space
-  knot(source, a, b, dt, keep, side, cx, cy) {
-    const rate2 = source.rate < 88000 ? 2 : 1, rate = source.rate * rate2;
+  // the time helix: left and right stay the two sides of the glass, and the last moment of sound recedes into the dark.
+  // Drawn whole every frame, so turning it swings the entire coil. One channel is drawn against its own echo,
+  // a quarter of its wave later: a whistle is a spring.
+  helix(source, b, dt, side, cx, cy, mono) {
+    const twice = source.rate < 88000 ? 2 : 1, rate = source.rate * twice, span = Math.min(b, Math.floor(HELIX_SECONDS * source.rate));
+    if (span < 8) return;
     this.sinceTau += dt;
-    if (this.sinceTau >= 4 / 60 - 1e-4) this.listen(source, b, rate2, rate);
-    const tau = this.tau || Math.max(2, Math.floor(0.004 * rate)), back = Math.ceil(2 * tau / rate2) + 1;
-    this.fetch(source, a - back, b, true);
-    const S = this.outL, skip = back * rate2, n = (b - a) * rate2;
-    const size = this.gain * side * 0.45, scale = REF_SIDE / side * rate / 48000;
-    const sy = Math.sin(this.yaw), cyw = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch), f = this.dolly;
-    let first = 1, px = 0, py = 0;
-    if (this.last && this.last.length === 3) {
-      const [p, q, s] = this.last, x1 = p * cyw + s * sy, z1 = s * cyw - p * sy, y1 = q * cp - z1 * sp, z2 = q * sp + z1 * cp, k = f / (f + z2);
-      px = cx + x1 * k * size; py = cy - y1 * k * size; first = 0;
-    }
-    const segments = n - first, grow = Math.pow(keep, -1 / Math.max(1, segments));
-    let weight = segments > 1 ? Math.pow(keep, (segments - 1) / segments) : 1, p = 0, q = 0, s = 0;
-    for (let i = 0; i < n; i++) {
-      p = S[skip + i]; q = S[skip + i - tau]; s = S[skip + i - 2 * tau];
+    if (mono && this.sinceTau >= 4 / 60 - 1e-4) this.listen(source, b, twice, rate);
+    const tau = mono ? this.tau || Math.max(2, Math.floor(0.004 * rate)) : 0, back = Math.ceil(tau / twice);
+    this.fetch(source, b - span - back, b, mono);
+    const L = this.outL, R = this.outR, skip = back * twice, n = span * twice, leap = Math.max(1, Math.floor(n / this.coil));
+    const lean = this.lean, size = side * 0.45 * this.gain, f = this.dolly, step = dt / REF_DT;
+    const sy = Math.sin(this.yaw), cyw = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
+    const fresh = (1 - Math.pow(FLASH_KEEP, step)) / (1 - FLASH_KEEP);    // the same light at any refresh rate
+    let px = 0, py = 0, first = true;
+    for (let i = (leap - (b - span) * twice % leap) % leap; i < n; i += leap) {   // the same samples every frame, or a coarse coil shimmers
+      const age = 1 - i / (n - 1), p = L[skip + i] * lean, q = (mono ? L[skip + i - tau] : R[skip + i]) * lean, s = age * 1.8 - 0.9;
       const x1 = p * cyw + s * sy, z1 = s * cyw - p * sy, y1 = q * cp - z1 * sp, z2 = q * sp + z1 * cp, k = f / Math.max(0.2, f + z2);
       const x = cx + x1 * k * size, y = cy - y1 * k * size;
-      if (i >= first) {
-        const d = Math.hypot(x - px, y - py) * scale;
-        this.push(px, py, x, y, Math.min(1, this.energy / (d + 0.7)) * clamp(0.9 - 0.3 * z2, 0.15, 1) * weight);
-        if (segments > 1) weight *= grow;
-      }
-      px = x; py = y;
+      if (!first) this.push(px, py, x, y, (0.25 + 0.75 * (1 - age)) * clamp(0.9 - 0.3 * z2, 0.15, 1) * fresh);
+      first = false; px = x; py = y;
     }
-    this.last = [p, q, s];
+    this.last = null;
   }
 
   // which note is it? the echo follows a quarter of its wave
@@ -692,7 +687,7 @@ const Can = (() => {
   const ua = navigator.userAgent, phone = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
   const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands.some(b => /Chromium/.test(b.brand))) || /Chrome\//.test(ua);
   const media = navigator.mediaDevices, system = /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : /CrOS/.test(ua) ? 'chromeos' : 'linux';
-  return { phone, system, tab: !phone && chromium && !!(media && media.getDisplayMedia), mic: !!(media && media.getUserMedia), couldTab: !phone && !chromium };
+  return { phone, system, tab: !phone && chromium && !!(media && media.getDisplayMedia), mic: !!(media && media.getUserMedia), couldTab: !phone && !chromium, address: window.isSecureContext && /^https?:$/.test(location.protocol) };
 })();
 
 const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } };
@@ -795,7 +790,10 @@ async function fromMic() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
   player.wake().catch(() => {});
   let media;
-  try { media = await askForMic(); } catch (e) { note(e.name === 'NotAllowedError' ? 'The microphone is switched off for this page.' : 'No microphone found.'); return; }
+  try { media = await askForMic(); } catch (e) {
+    note(!Can.address ? 'A saved copy of this page can’t use the microphone here. Open it from its web address.' : e.name === 'NotAllowedError' ? 'The microphone is switched off for this page. The browser’s site settings can switch it on.'
+      : e.name === 'NotReadableError' ? 'Another app is holding the microphone.' : 'No microphone found.', 8); return;
+  }
   queue = []; await player.listen(media, 'mic'); if (!chosen) setView('3d');
   enter('The room', '', true); $('hear').textContent = 'Listening'; setPlayIcon();
 }
@@ -913,7 +911,7 @@ function doors() {
   const box = $('ways'), tab = $('way-tab'), file = $('way-file'), mic = $('way-mic');
   tab.hidden = !Can.tab; mic.hidden = !Can.mic;
   if (Can.tab && Can.system !== 'linux') $('tab-hint').textContent = 'Spotify, Apple Music, Pandora, YouTube. Pick the tab it’s playing in, or your whole screen for an app.';
-  if (Can.phone) { file.querySelector('span').textContent = 'mp3, m4a, flac or wav.'; $('mic-hint').textContent = 'Play it on a speaker near this phone.'; if (Can.mic) box.prepend(mic); }
+  if (Can.phone) { file.querySelector('span').textContent = 'mp3, m4a, flac or wav.'; $('mic-hint').textContent = 'Spotify, the radio, anything playing out loud. Phones don’t let a page hear another app.'; if (Can.mic) box.prepend(mic); }
   if (Can.couldTab) $('mic-hint').textContent += ' Chrome and Edge can also draw another tab.';
   const first = [...box.children].find(b => !b.hidden); first.classList.add('stone');
 }
@@ -924,7 +922,7 @@ function fit() {
   const d = Math.min(devicePixelRatio || 1, 3), w = innerWidth, h = innerHeight;
   // steps down when a machine can't keep up: softer first, then coarser
   const plans = d >= 1.75 ? [[d, 1], [d * .72, 1], [d * .5, 1]] : [[d, 2], [d, 1], [d * .66, 1]], [scale, ss] = plans[Math.min(pace.step, plans.length - 1)];
-  beam.resize(w * scale, h * scale, ss); root.style.setProperty('--rail', $('rail').offsetHeight + 'px'); drawOutline();
+  tracer.coil = (Can.phone ? 8192 : 16384) >> pace.step; beam.resize(w * scale, h * scale, ss); root.style.setProperty('--rail', $('rail').offsetHeight + 'px'); drawOutline();
 }
 function watchPace(dt) {
   if (document.hidden || dt > .2) { pace.sum = pace.n = 0; return; } pace.sum += dt; pace.n++;
@@ -947,11 +945,12 @@ function frame(dt) {
   clockT += dt; const c = mix(clockT), W = beam.width, H = beam.height, [tx, ty, wing] = standing(), ease = 1 - Math.exp(-dt / .16);
   place.x += (tx - place.x) * ease; place.y += (ty - place.y) * ease; const cx = place.x * W, cy = place.y * H, s = player.source;
   if (on && s) {
-    const [a, b, again] = player.frame(dt), reach = view === '3d' ? s.reach3 * 1.45 : s.reach; if (again) tracer.lift();
-    tracer.gain = clamp(.94 / reach, .3, 40) * Math.pow(2, size * 1.6);
+    const [a, b, again] = player.frame(dt), coil = view === '3d'; if (again) tracer.lift();
+    // flat, the size sets how far the sound swings; the coil keeps its length and its width apart
+    tracer.gain = (coil ? (W < H ? .78 : .92) : clamp(.94 / s.reach, .3, 40)) * Math.pow(2, size * 1.6); tracer.lean = .8 / Math.max(.02, s.mono ? s.reach3 : s.reach);
     if (view === '3d' && !handled && !calm.matches && player.playing) tracer.yaw += dt * .11;
     if (s.live && !chosen && s.heard > 3 && s.mono && view === '45') setView('3d');
-    tracer.trace(s, a, b, dt, W, H, cx, cy); rest(dt, b > a, cx, cy);
+    tracer.trace(s, a, coil && !player.playing ? Math.floor(player.at) : b, dt, W, H, cx, cy); rest(dt, b > a, cx, cy);
   } else {
     const b = birdAt + Math.round(dt * bird.rate);
     tracer.view = '45'; tracer.gain = wing / (.45 * Math.min(innerWidth, innerHeight));

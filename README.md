@@ -6,11 +6,11 @@ See what you're hearing. The oscilloscope [Phosphor](https://github.com/RamenFas
 
 - **Another tab, or the whole computer.** Chrome, Edge and other Chromium browsers, on a computer. Spotify, Apple Music, Pandora, YouTube: press the button, pick the tab, leave its sound switched on. The page lets go of the picture at once and keeps only the sound.
 - **A song file.** mp3, m4a, flac, wav, on anything with WebGL 2.
-- **The microphone.** For phones, record players, guitars. One channel, so it opens in the 3D view.
+- **The microphone.** For phones, record players, guitars. One channel, so it opens in the 3D view. It needs a real web address: a copy saved to a phone may not ask.
 
 Nothing you play leaves your device: the page has no server, no accounts, no counters, and makes no requests of its own (the one song it can sing for you comes from beside it).
 
-**Views:** 45° (what both ears share stands up, what differs goes sideways) · XY (left ear sideways, right ear up) · 3D (the sound against its own echo; drag to turn it).
+**Views:** 45° (what both ears share stands up, what differs goes sideways) · XY (left ear sideways, right ear up) · 3D (the time helix: the last sixth of a second, stretched away from you; drag to turn it; one channel is drawn against its own echo, so a whistle is a spring).
 **Keys:** space, ← →, 1 2 3 for the views, c colour, f full screen, + − size. Wheel or two fingers for size.
 
 ## Is it the same light?

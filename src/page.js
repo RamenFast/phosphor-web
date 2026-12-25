@@ -81,7 +81,10 @@ async function fromMic() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
   player.wake().catch(() => {});
   let media;
-  try { media = await askForMic(); } catch (e) { note(e.name === 'NotAllowedError' ? 'The microphone is switched off for this page.' : 'No microphone found.'); return; }
+  try { media = await askForMic(); } catch (e) {
+    note(!Can.address ? 'A saved copy of this page can’t use the microphone here. Open it from its web address.' : e.name === 'NotAllowedError' ? 'The microphone is switched off for this page. The browser’s site settings can switch it on.'
+      : e.name === 'NotReadableError' ? 'Another app is holding the microphone.' : 'No microphone found.', 8); return;
+  }
   queue = []; await player.listen(media, 'mic'); if (!chosen) setView('3d');
   enter('The room', '', true); $('hear').textContent = 'Listening'; setPlayIcon();
 }
@@ -199,7 +202,7 @@ function doors() {
   const box = $('ways'), tab = $('way-tab'), file = $('way-file'), mic = $('way-mic');
   tab.hidden = !Can.tab; mic.hidden = !Can.mic;
   if (Can.tab && Can.system !== 'linux') $('tab-hint').textContent = 'Spotify, Apple Music, Pandora, YouTube. Pick the tab it’s playing in, or your whole screen for an app.';
-  if (Can.phone) { file.querySelector('span').textContent = 'mp3, m4a, flac or wav.'; $('mic-hint').textContent = 'Play it on a speaker near this phone.'; if (Can.mic) box.prepend(mic); }
+  if (Can.phone) { file.querySelector('span').textContent = 'mp3, m4a, flac or wav.'; $('mic-hint').textContent = 'Spotify, the radio, anything playing out loud. Phones don’t let a page hear another app.'; if (Can.mic) box.prepend(mic); }
   if (Can.couldTab) $('mic-hint').textContent += ' Chrome and Edge can also draw another tab.';
   const first = [...box.children].find(b => !b.hidden); first.classList.add('stone');
 }
@@ -210,7 +213,7 @@ function fit() {
   const d = Math.min(devicePixelRatio || 1, 3), w = innerWidth, h = innerHeight;
   // steps down when a machine can't keep up: softer first, then coarser
   const plans = d >= 1.75 ? [[d, 1], [d * .72, 1], [d * .5, 1]] : [[d, 2], [d, 1], [d * .66, 1]], [scale, ss] = plans[Math.min(pace.step, plans.length - 1)];
-  beam.resize(w * scale, h * scale, ss); root.style.setProperty('--rail', $('rail').offsetHeight + 'px'); drawOutline();
+  tracer.coil = (Can.phone ? 8192 : 16384) >> pace.step; beam.resize(w * scale, h * scale, ss); root.style.setProperty('--rail', $('rail').offsetHeight + 'px'); drawOutline();
 }
 function watchPace(dt) {
   if (document.hidden || dt > .2) { pace.sum = pace.n = 0; return; } pace.sum += dt; pace.n++;
@@ -233,11 +236,12 @@ function frame(dt) {
   clockT += dt; const c = mix(clockT), W = beam.width, H = beam.height, [tx, ty, wing] = standing(), ease = 1 - Math.exp(-dt / .16);
   place.x += (tx - place.x) * ease; place.y += (ty - place.y) * ease; const cx = place.x * W, cy = place.y * H, s = player.source;
   if (on && s) {
-    const [a, b, again] = player.frame(dt), reach = view === '3d' ? s.reach3 * 1.45 : s.reach; if (again) tracer.lift();
-    tracer.gain = clamp(.94 / reach, .3, 40) * Math.pow(2, size * 1.6);
+    const [a, b, again] = player.frame(dt), coil = view === '3d'; if (again) tracer.lift();
+    // flat, the size sets how far the sound swings; the coil keeps its length and its width apart
+    tracer.gain = (coil ? (W < H ? .78 : .92) : clamp(.94 / s.reach, .3, 40)) * Math.pow(2, size * 1.6); tracer.lean = .8 / Math.max(.02, s.mono ? s.reach3 : s.reach);
     if (view === '3d' && !handled && !calm.matches && player.playing) tracer.yaw += dt * .11;
     if (s.live && !chosen && s.heard > 3 && s.mono && view === '45') setView('3d');
-    tracer.trace(s, a, b, dt, W, H, cx, cy); rest(dt, b > a, cx, cy);
+    tracer.trace(s, a, coil && !player.playing ? Math.floor(player.at) : b, dt, W, H, cx, cy); rest(dt, b > a, cx, cy);
   } else {
     const b = birdAt + Math.round(dt * bird.rate);
     tracer.view = '45'; tracer.gain = wing / (.45 * Math.min(innerWidth, innerHeight));
