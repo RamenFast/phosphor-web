@@ -62,6 +62,7 @@ class Song {
     let body = 0, body3 = 0, many = 0, many3 = 0;
     for (let k = 8; k < 2048; k++) { const r2 = ((k + .5) / 1024) ** 2; body += bins[k] * r2; many += bins[k]; body3 += bins3[k] * r2; many3 += bins3[k]; }
     const full = (r, e, c) => Math.max(0.02, Math.min(r, SPIKE * Math.sqrt(e / Math.max(1, c))));
+    this.wide = [reach(bins), reach(bins3)].map(r => Math.max(0.02, r));      // the coil shows every spike, so it needs their room
     this.reach = full(reach(bins), body, many); this.reach3 = full(reach(bins3), body3, many3);
     this.mono = side < mid * 1e-4;
     const top = Math.max(...this.outline) || 1; for (let i = 0; i < cells; i++) this.outline[i] /= top;
@@ -90,6 +91,7 @@ class Stream {
   }
   get reach() { return Math.max(0.006, Math.min(this.top, SPIKE * Math.sqrt(this.body))); }
   get reach3() { return Math.max(0.006, Math.min(this.top3, SPIKE * Math.sqrt(this.body3))); }
+  get wide() { return [Math.max(0.006, this.top), Math.max(0.006, this.top3)]; }
   get mono() { return this.side < this.mid * 1e-4; }
   read(at, n, L, R) {
     const mask = this.size - 1, oldest = this.head - this.size;

@@ -304,7 +304,7 @@ class Tracer {
     const tau = mono ? this.tau || Math.max(2, Math.floor(0.004 * rate)) : 0, back = Math.ceil(tau / twice);
     this.fetch(source, b - span - back, b, mono);
     const L = this.outL, R = this.outR, skip = back * twice, n = span * twice, leap = Math.max(1, Math.floor(n / this.coil));
-    const lean = this.lean, size = side * 0.45 * this.gain, f = this.dolly, step = dt / REF_DT;
+    const lean = this.lean, size = side * 0.45 * this.gain, scale = REF_SIDE / side * rate / 48000 / leap, f = this.dolly, step = dt / REF_DT;
     const sy = Math.sin(this.yaw), cyw = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
     const fresh = (1 - Math.pow(FLASH_KEEP, step)) / (1 - FLASH_KEEP);    // the same light at any refresh rate
     let px = 0, py = 0, first = true;
@@ -312,7 +312,8 @@ class Tracer {
       const age = 1 - i / (n - 1), p = L[skip + i] * lean, q = (mono ? L[skip + i - tau] : R[skip + i]) * lean, s = age * 1.8 - 0.9;
       const x1 = p * cyw + s * sy, z1 = s * cyw - p * sy, y1 = q * cp - z1 * sp, z2 = q * sp + z1 * cp, k = f / Math.max(0.2, f + z2);
       const x = cx + x1 * k * size, y = cy - y1 * k * size;
-      if (!first) this.push(px, py, x, y, (0.25 + 0.75 * (1 - age)) * clamp(0.9 - 0.3 * z2, 0.15, 1) * fresh);
+      // a fast stroke lands dimmer, as in the flat views: a loud song keeps its threads instead of filling in
+      if (!first) this.push(px, py, x, y, Math.min(1, this.energy / (Math.hypot(x - px, y - py) * scale + 0.7)) * (0.25 + 0.75 * (1 - age)) * clamp(0.9 - 0.3 * z2, 0.15, 1) * fresh);
       first = false; px = x; py = y;
     }
     this.last = null;

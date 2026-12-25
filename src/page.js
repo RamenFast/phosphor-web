@@ -238,7 +238,7 @@ function frame(dt) {
   if (on && s) {
     const [a, b, again] = player.frame(dt), coil = view === '3d'; if (again) tracer.lift();
     // flat, the size sets how far the sound swings; the coil keeps its length and its width apart
-    tracer.gain = (coil ? (W < H ? .78 : .92) : clamp(.94 / s.reach, .3, 40)) * Math.pow(2, size * 1.6); tracer.lean = .8 / Math.max(.02, s.mono ? s.reach3 : s.reach);
+    tracer.gain = (coil ? (W < H ? .78 : .92) : clamp(.94 / s.reach, .3, 40)) * Math.pow(2, size * 1.6); tracer.lean = .86 / s.wide[+s.mono];
     if (view === '3d' && !handled && !calm.matches && player.playing) tracer.yaw += dt * .11;
     if (s.live && !chosen && s.heard > 3 && s.mono && view === '45') setView('3d');
     tracer.trace(s, a, coil && !player.playing ? Math.floor(player.at) : b, dt, W, H, cx, cy); rest(dt, b > a, cx, cy);

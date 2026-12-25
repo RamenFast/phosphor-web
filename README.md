@@ -27,8 +27,10 @@ Tests, all in a private browser with no window and no sound in the room: `tools/
 
 - Asking `getDisplayMedia` for a `frameRate` makes Chromium 159 forget `setFocusBehavior`, and it jumps to the shared tab, away from the picture. Never ask for one.
 - Stopping the video track right after the pick leaves the audio track running.
-- Locked (Widevine) audio comes through a shared tab like any other. Tried with Shaka's test film; Spotify itself needs a login, so that one is still to be tried.
+- Locked (Widevine) audio comes through a shared tab like any other. Tried with Shaka's test film, then with Spotify's own web player on Ben's login (2026-12-25 15:02): 29 s of a real song, both ears. A Spotify tab that has never been looked at doesn't start playing by itself; the browser's list puts the tab you looked at last on top.
 - Safari and Firefox share no tab sound (checked in the docs, not on the machines).
+- The helix draws every sample where the desktop draws one in four, and a fast stroke lands dimmer: the same figure, finer threads. Its size follows the loudest spike, not the usual swing, or a loud song leaves the glass.
+- A saved copy opened on a phone gets no microphone (Ben's S25, 2026-12-25). `localhost` and https do.
 - The desktop's `frame_glow_keep` is never set from the glow setting: it stays 0.82 (`phosphor-dsp/src/lib.rs`, no caller in `phosphor-app`). The page copies that, or it comes out about 10 % dimmer.
 
 GPL-3.0-or-later. The swallow is mine: "Shchedryk", Mykola Leontovych 1916, drawn and sung for Christmas Day 2026. Fonts: Instrument Serif and JetBrains Mono, SIL OFL.
