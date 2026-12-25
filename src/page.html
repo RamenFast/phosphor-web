@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- Phosphor-Web · SPDX-License-Identifier: GPL-3.0-or-later · the oscilloscope Phosphor, in a page -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>Phosphor: see what you’re hearing</title>
+<meta name="description" content="Play a song and watch it draw. The sound itself moves the light. Free, and nothing you play leaves your device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32'/%3E%3Cpath d='M16 4C22 10 28 10 28 16S22 22 16 28C10 22 4 22 4 16S10 10 16 4Z' fill='none' stroke='%23FFB342' stroke-width='2'/%3E%3C/svg%3E">
+<!--FONTS-->
+<style>
+:root {
+  --ground: #000; --ink: #f3e8da; --soft: #b3a598; --hair: rgba(243, 232, 218, .2); --lit: #ffb342;
+  --stone: #1d1815; --stone-hi: #3a302a; --stone-lo: #0b0908;
+  --display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --mono: 'Ink Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --edge: max(20px, env(safe-area-inset-left)); --foot: max(14px, env(safe-area-inset-bottom));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--ground); color: var(--ink); overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { font: 13px/1.5 var(--mono); -webkit-font-smoothing: antialiased; }
+#light { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button, input { font: inherit; color: inherit; border-radius: 0; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--lit); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+/* ---- the door: what you see before there is a sound */
+#door { position: fixed; inset: 0; overflow: auto; scrollbar-width: none; pointer-events: none; transition: opacity .35s ease; display: flex; }
+#door > div { pointer-events: auto; width: min(430px, 100%); margin: auto auto auto max(7vw, var(--edge)); padding: 32px 0; }
+h1 { font: 400 clamp(46px, 5.6vw, 82px)/.95 var(--display); letter-spacing: -.015em; margin: 0 0 18px; text-wrap: balance; }
+.say { font: 400 21px/1.35 var(--display); color: var(--soft); margin: 0 0 30px; text-wrap: pretty; }
+.way { display: block; width: 100%; padding: 15px 0 16px; border-top: 1px solid var(--hair); }
+.way b { display: block; font: 400 25px/1.15 var(--display); }
+.way span { display: block; color: var(--soft); font-size: 12.5px; margin-top: 4px; }
+.way:hover b, .way:focus-visible b { color: var(--lit); }
+.way:last-of-type { border-bottom: 1px solid var(--hair); }
+/* the one that matters is carved */
+.way.stone { border: 0; margin-bottom: 12px; padding: 17px 20px 18px; background: var(--stone);
+  box-shadow: inset 1px 1px 0 var(--stone-hi), inset -1px -1px 0 var(--stone-lo), inset 0 0 0 1px rgba(243, 232, 218, .06), 0 10px 30px -14px color-mix(in srgb, var(--lit) 55%, transparent); }
+.way.stone b { font-size: 31px; }
+.way.stone:hover, .way.stone:focus-visible { background: #251e1a; }
+.way.stone:active { box-shadow: inset 1px 1px 0 var(--stone-lo), inset -1px -1px 0 var(--stone-hi); }
+.quiet { color: var(--soft); margin: 20px 0 0; font-size: 12.5px; }
+.quiet button { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--lit); }
+.playing #door { opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s .35s; }
+
+/* ---- the rail: one line of controls, there when you move, gone when you watch */
+#name, #rail, #look { transition: opacity .3s ease; }
+#name { position: fixed; left: var(--edge); right: var(--edge); top: max(18px, env(safe-area-inset-top)); font: 400 24px/1.2 var(--display); pointer-events: none; opacity: 0; text-shadow: 0 0 12px #000, 0 0 4px #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#name small { font: 12.5px var(--mono); color: var(--soft); margin-left: 12px; }
+#rail { position: fixed; left: 0; right: 0; bottom: 0; padding: 34px var(--edge) var(--foot); background: linear-gradient(transparent, rgba(0, 0, 0, .82) 46%); display: flex; align-items: center; gap: 18px; opacity: 0; visibility: hidden; }
+.playing #name, .playing #rail { opacity: 1; visibility: visible; }
+.playing.watching #name, .playing.watching #rail { opacity: 0; }
+.playing.watching #rail:focus-within { opacity: 1; }
+.playing.watching { cursor: none; }
+#rail button { height: 44px; display: grid; place-items: center; color: var(--ink); white-space: nowrap; }
+#rail svg { width: 22px; height: 22px; fill: currentColor; display: block; }
+.icon { width: 44px; margin: 0 -8px; }
+#play { width: 48px; height: 48px; background: var(--stone); box-shadow: inset 1px 1px 0 var(--stone-hi), inset -1px -1px 0 var(--stone-lo); }
+#play:active { box-shadow: inset 1px 1px 0 var(--stone-lo), inset -1px -1px 0 var(--stone-hi); }
+#rail button:hover { color: var(--lit); }
+#time { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 0; }
+#seek { flex: 1; height: 44px; min-width: 60px; position: relative; cursor: pointer; touch-action: none; }
+#seek canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#time span { font-variant-numeric: tabular-nums; color: var(--soft); min-width: 4.2ch; text-align: right; }
+#hear { flex: 1; min-width: 0; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#views { display: flex; }
+#views button { width: 46px; border-bottom: 2px solid transparent; border-top: 2px solid transparent; color: var(--soft); }
+#views button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--lit); }
+#dye { width: 22px; height: 22px; background: linear-gradient(135deg, var(--one, #ffb342), var(--two, #ff80b3)); }
+
+/* ---- the look: stays open until you put it away */
+#look { position: fixed; right: var(--edge); bottom: calc(var(--rail, 80px) - 14px); width: min(320px, calc(100vw - 2 * var(--edge))); background: #0b0908; border: 1px solid var(--hair); padding: 18px 18px 20px; }
+#look div[role=group] { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 18px; }
+.dye { aspect-ratio: 1; border: 1px solid transparent; position: relative; }
+.dye[aria-pressed=true]::after { content: ''; position: absolute; inset: -4px; border: 1px solid var(--ink); }
+#look label { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 12px; height: 38px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 38px; background: none; margin: 0; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--soft); }
+input[type=range]::-moz-range-track { height: 1px; background: var(--soft); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 24px; margin-top: -12px; background: var(--stone); border-radius: 0; box-shadow: inset 1px 1px 0 #6b5a4f, inset -1px -1px 0 #000, 0 0 0 1px var(--soft); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 24px; background: var(--stone); border: 0; border-radius: 0; box-shadow: inset 1px 1px 0 #6b5a4f, inset -1px -1px 0 #000, 0 0 0 1px var(--soft); }
+
+#note { position: fixed; left: 50%; transform: translateX(-50%); top: max(26px, env(safe-area-inset-top)); width: max-content; max-width: min(560px, calc(100vw - 40px)); font: 400 21px/1.3 var(--display); text-align: center; text-wrap: balance; background: #0b0908; border: 1px solid var(--hair); padding: 12px 20px 14px; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+#note.on { opacity: 1; }
+#drop { position: fixed; inset: 12px; border: 1px solid var(--lit); display: grid; place-items: center; font: 400 44px/1 var(--display); background: rgba(0, 0, 0, .55); pointer-events: none; }
+
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  #door { align-items: flex-end; }
+  #door > div { width: min(480px, 100%); margin: auto auto 0; padding: 38vh var(--edge) calc(var(--foot) + 8px); }
+  h1 { font-size: clamp(40px, 11.5vw, 62px); margin-bottom: 12px; }
+  .say { font-size: 19px; margin-bottom: 20px; }
+  .way { padding: 12px 0 13px; } .way b { font-size: 23px; } .way.stone { padding: 14px 18px 16px; } .way.stone b { font-size: 28px; }
+  #rail { flex-wrap: wrap; gap: 4px clamp(2px, 3vw, 14px); justify-content: space-between; }
+  #views button { width: clamp(32px, 11.4vw, 46px); } .icon { width: clamp(36px, 11vw, 44px); margin: 0 -4px; }
+  #time, #hear { flex: 1 0 100%; order: -1; }
+  #hear { padding-bottom: 6px; }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) { h1 { font-size: 38px; margin-bottom: 8px; } .say { margin-bottom: 12px; font-size: 18px; } .way { padding: 8px 0 9px; } .way.stone { padding: 10px 16px; } .way b, .way.stone b { font-size: 21px; } .quiet { margin-top: 10px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { #views button[aria-pressed=true] { border-bottom-color: Highlight; } .way.stone, #play { border: 1px solid ButtonText; } }
+</style>
+</head>
+<body>
+<canvas id="light" aria-label="The sound, drawn as light"></canvas>
+
+<main id="door"><div>
+  <h1>See what you’re hearing.</h1>
+  <p class="say">Your left ear and your right ear steer one point of light.</p>
+  <div id="ways">
+    <button class="way" id="way-tab"><b>Play from a tab</b><span id="tab-hint">Spotify, Apple Music, Pandora, YouTube. Pick the tab it’s playing in.</span></button>
+    <button class="way" id="way-file"><b>Open a song</b><span>mp3, m4a, flac or wav. You can drop one anywhere.</span></button>
+    <button class="way" id="way-mic"><b>Listen to the room</b><span id="mic-hint">Through the microphone.</span></button>
+  </div>
+  <p class="quiet"><button id="way-swallow">Or let the swallow sing first</button></p>
+  <p class="quiet" id="fine">Nothing you play leaves this device. The light can flicker fast.</p>
+</div></main>
+
+<div id="name"></div>
+<div id="rail" role="group" aria-label="Playback">
+  <button id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button>
+  <div id="time"><span id="now">0:00</span><div id="seek" role="slider" tabindex="0" aria-label="Place in the song" aria-valuemin="0" aria-valuenow="0"><canvas></canvas></div><span id="all">0:00</span></div>
+  <div id="hear"></div>
+  <div id="views" role="group" aria-label="View">
+    <button data-view="45" aria-pressed="true" title="What both ears share stands up, what differs goes sideways">45°</button>
+    <button data-view="xy" aria-pressed="false" title="Left ear goes sideways, right ear goes up">XY</button>
+    <button data-view="3d" aria-pressed="false" title="The sound against its own echo, in space. Drag to turn it">3D</button>
+  </div>
+  <button class="icon" id="open-look" aria-label="Colour, size and glow" aria-expanded="false"><i id="dye"></i></button>
+  <button class="icon" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zM14 3h7v7h-2V5h-5zM3 14h2v5h5v2H3zM19 14h2v7h-7v-2h5z"/></svg></button>
+  <button class="icon" id="back" aria-label="Choose something else"><svg viewBox="0 0 24 24"><path d="M5.6 4.2 12 10.6l6.4-6.4 1.4 1.4L13.4 12l6.4 6.4-1.4 1.4L12 13.4l-6.4 6.4-1.4-1.4L10.6 12 4.2 5.6z"/></svg></button>
+</div>
+<div id="look" role="dialog" aria-label="Colour, size and glow" hidden>
+  <div role="group" aria-label="Colour" id="dyes"></div>
+  <label>Size<input type="range" id="size" min="-1" max="1" step="0.01" value="0"></label>
+  <label>Glow<input type="range" id="glow" min="0" max="0.96" step="0.01" value="0.2"></label>
+</div>
+<div id="note" role="status" aria-live="polite"></div>
+<div id="drop" hidden>Drop it here</div>
+<input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff" multiple hidden>
+<!--SONG-->
+<script>
+'use strict';
+/*CODE*/
+</script>
+</body>
+</html>
